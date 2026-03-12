@@ -1,0 +1,41 @@
+name: employee_monitor
+description: "A secure employee monitoring application for corporate devices."
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Firebase Core and Storage
+  firebase_core: ^2.27.0
+  firebase_storage: ^11.6.0
+  cloud_firestore: ^4.15.0
+
+  # Local DB for Offline Upload Queue
+  sqflite: ^2.3.0
+  path: ^1.8.3
+  path_provider: ^2.1.2
+
+  # Device info & UUID for metadata logging
+  device_info_plus: ^9.1.2
+  uuid: ^4.3.3
+
+  # Network status checking
+  connectivity_plus: ^6.0.3
+
+  cupertino_icons: ^1.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
