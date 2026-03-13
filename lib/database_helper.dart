@@ -1,61 +1,87 @@
 import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:path_provider/path_provider.dart';
 
 class DatabaseHelper {
-  static final DatabaseHelper _instance = DatabaseHelper._internal();
+  static final DatabaseHelper _instance = DatabaseHelper._();
   factory DatabaseHelper() => _instance;
-  DatabaseHelper._internal();
+  DatabaseHelper._();
 
-  static Database? _database;
+  Database? _db;
 
   Future<Database> get database async {
-    if (_database != null) return _database!;
-    _database = await _initDb();
-    return _database!;
+    if (_db != null) return _db!;
+    _db = await _initDb();
+    return _db!;
   }
 
   Future<Database> _initDb() async {
-    String path = join(await getDatabasesPath(), 'capture_queue.db');
-    return await openDatabase(
-      path,
-      version: 1,
-      onCreate: _onCreate,
-    );
+    final dir = await getApplicationDocumentsDirectory();
+    final path = '${dir.path}/workwatch.db';
+    return openDatabase(path, version: 1, onCreate: _onCreate);
   }
 
-  Future _onCreate(Database db, int version) async {
+  Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
-      CREATE TABLE captures (
+      CREATE TABLE pending_uploads (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         filePath TEXT NOT NULL,
         timestamp TEXT NOT NULL,
-        isSynced INTEGER DEFAULT 0
+        status TEXT DEFAULT 'pending'
       )
     ''');
   }
 
-  Future<int> insertCapture(String filePath) async {
+  /// Insert a pending upload. Enforces max 50 items by deleting oldest.
+  Future<int> insertPending(String filePath) async {
     final db = await database;
-    Map<String, dynamic> row = {
+
+    // Check if this path already exists
+    final existing = await db.query(
+      'pending_uploads',
+      where: 'filePath = ?',
+      whereArgs: [filePath],
+    );
+    if (existing.isNotEmpty) return -1;
+
+    // Enforce max 50 items
+    final count = Sqflite.firstIntValue(
+          await db.rawQuery('SELECT COUNT(*) FROM pending_uploads'),
+        ) ?? 0;
+    if (count >= 50) {
+      await db.rawDelete(
+        'DELETE FROM pending_uploads WHERE id IN '
+        '(SELECT id FROM pending_uploads ORDER BY id ASC LIMIT ?)',
+        [count - 49],
+      );
+    }
+
+    return db.insert('pending_uploads', {
       'filePath': filePath,
       'timestamp': DateTime.now().toIso8601String(),
-      'isSynced': 0,
-    };
-    return await db.insert('captures', row);
+      'status': 'pending',
+    });
   }
 
-  Future<List<Map<String, dynamic>>> getUnsyncedCaptures() async {
+  /// Get all pending (not-yet-uploaded) records.
+  Future<List<Map<String, dynamic>>> getPending() async {
     final db = await database;
-    return await db.query('captures', where: 'isSynced = ?', whereArgs: [0]);
+    return db.query('pending_uploads',
+        where: 'status = ?', whereArgs: ['pending']);
   }
 
-  Future<int> markCaptureSynced(int id) async {
+  /// Remove a record after successful upload.
+  Future<void> markUploaded(int id) async {
     final db = await database;
-    return await db.update(
-      'captures',
-      {'isSynced': 1},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    await db.delete('pending_uploads', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Return pending count for UI display.
+  Future<int> pendingCount() async {
+    final db = await database;
+    return Sqflite.firstIntValue(await db.rawQuery(
+          'SELECT COUNT(*) FROM pending_uploads WHERE status = ?',
+          ['pending'],
+        )) ??
+        0;
   }
 }

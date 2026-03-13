@@ -1,51 +1,60 @@
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:device_info_plus/device_info_plus.dart';
+import 'dart:convert';
 import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 
 class FirebaseHelper {
-  final FirebaseStorage _storage = FirebaseStorage.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final _firestore = FirebaseFirestore.instance;
+  final _auth = FirebaseAuth.instance;
 
-  Future<bool> uploadImageWithMetadata(File imageFile) async {
+  /// Convert screenshot to Base64 to save directly to Firestore (Bypassing Storage)
+  /// Returns the Base64 data URL
+  Future<String?> uploadScreenshot(String filePath) async {
+    final file = File(filePath);
+    if (!file.existsSync()) return null;
+
     try {
-      String fileName = imageFile.uri.pathSegments.last;
-      String empId = "EMP_10283"; // Typically fetched from Auth/SecureStorage
-      String deviceName = await _getDeviceName();
-      
-      // Upload to Firebase Storage
-      Reference ref = _storage.ref().child('captures/\$empId/\$fileName');
-      UploadTask uploadTask = ref.putFile(
-        imageFile, 
-        SettableMetadata(contentType: 'image/jpeg')
-      );
-      
-      TaskSnapshot snapshot = await uploadTask;
-      String downloadUrl = await snapshot.ref.getDownloadURL();
-
-      // Log metadata to Firestore
-      await _firestore.collection('monitoring_logs').add({
-        'employeeId': empId,
-        'timestamp': FieldValue.serverTimestamp(),
-        'deviceInfo': deviceName,
-        'mediaUrl': downloadUrl,
-        'fileName': fileName,
-        'type': 'SCREEN_CAPTURE'
-      });
-
-      return true;
+      final bytes = await file.readAsBytes();
+      final base64String = base64Encode(bytes);
+      return 'data:image/jpeg;base64,$base64String';
     } catch (e) {
-      print("Firebase Upload Error: \$e");
-      return false; // Stays in sqflite queue
+      print("Error encoding to base64: $e");
+      return null;
     }
   }
 
-  Future<String> _getDeviceName() async {
-    DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
+  /// Write screenshot metadata to Firestore `screenshots` collection.
+  Future<void> writeMetadata({
+    required String screenshotUrl,
+    required String filePath,
+  }) async {
+    final user = _auth.currentUser;
+    final employeeId = user?.uid ?? 'unknown';
+    final employeeName = user?.displayName ?? 'Unknown Employee';
+    final deviceModel = await _getDeviceModel();
+    final fileSize = await File(filePath).length();
+
+    await _firestore.collection('screenshots').add({
+      'employeeId': employeeId,
+      'employeeName': employeeName,
+      'timestamp': FieldValue.serverTimestamp(),
+      'screenshotUrl': screenshotUrl,
+      'deviceModel': deviceModel,
+      'appInForeground': 'unknown',
+      'fileSizeKb': (fileSize / 1024).round(),
+      'uploadedAt': FieldValue.serverTimestamp(),
+      'flagged': false,
+      'flagReason': '',
+    });
+  }
+
+  Future<String> _getDeviceModel() async {
+    final info = DeviceInfoPlugin();
     if (Platform.isAndroid) {
-      AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
-      return "\${androidInfo.brand} \${androidInfo.model}"; // e.g. Samsung SM-G981B
+      final android = await info.androidInfo;
+      return '${android.brand} ${android.model}';
     }
-    return "Unknown Device";
+    return 'Unknown';
   }
 }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "227559867402",
+    "project_id": "employeemonitor-cdc9c",
+    "storage_bucket": "employeemonitor-cdc9c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:227559867402:android:92ed0df7c6461e323e4bf3",
+        "android_client_info": {
+          "package_name": "com.example.employee_monitor"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAeI6Jgyy1hMwoaPD4o9ICGEkF7zPPPa18"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
